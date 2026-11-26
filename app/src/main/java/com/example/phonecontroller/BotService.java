@@ -17,7 +17,7 @@ public class BotService extends Service {
     private static final String CHANNEL_ID = "BotServiceChannel";
 
     // ═══════ ضع التوكن والمعرّف هنا ═══════
-    private static final String BOT_TOKEN = 8208504608:AAGNDJvNvSur6KWCelLNV4n6IrxeqYTAIaY";
+   private static final String BOT_TOKEN = "8208504608:AAGNDJvNvSur6KWCelLNV4n6IrxeqYTAIaY";
     private static final long YOUR_USER_ID = 6903523886L;
     // ════════════════════════════════════════
 
