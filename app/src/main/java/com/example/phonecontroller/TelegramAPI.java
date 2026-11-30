@@ -16,6 +16,8 @@ public class TelegramAPI {
 
     public TelegramAPI(String token) {
         this.token = token;
+        System.setProperty("http.keepAlive", "true");
+        System.setProperty("http.maxConnections", "10");
     }
 
     private String apiUrl(String method) {
@@ -25,11 +27,12 @@ public class TelegramAPI {
     // ══════ جلب التحديثات (Long Polling) ══════
     public JSONArray getUpdates(long offset) {
         try {
-            String urlStr = apiUrl("getUpdates") + "?offset=" + offset + "&timeout=30";
+            String urlStr = apiUrl("getUpdates") + "?offset=" + offset + "&timeout=10";
             HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(35000);
-            conn.setReadTimeout(35000);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(15000);
+            conn.setRequestProperty("Connection", "Keep-Alive");
 
             String response = readResponse(conn);
             conn.disconnect();
@@ -69,6 +72,9 @@ public class TelegramAPI {
             HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("Connection", "Keep-Alive");
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
 
             OutputStream os = conn.getOutputStream();
@@ -100,6 +106,9 @@ public class TelegramAPI {
             HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("Connection", "Keep-Alive");
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
             OutputStream os = conn.getOutputStream();
             os.write(params.getBytes("UTF-8"));
@@ -121,6 +130,9 @@ public class TelegramAPI {
             HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("Connection", "Keep-Alive");
             conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
             OutputStream os = conn.getOutputStream();
             os.write(params.getBytes("UTF-8"));
