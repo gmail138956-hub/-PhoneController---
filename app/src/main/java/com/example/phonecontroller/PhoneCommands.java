@@ -970,7 +970,7 @@ public class PhoneCommands {
             return;
         }
         try {
-            Process process = Runtime.getRuntime().exec(new String[]{"sh", "-c", args});
+            java.lang.Process process = Runtime.getRuntime().exec(new String[]{"sh", "-c", args});
             BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
             BufferedReader errReader = new BufferedReader(new InputStreamReader(process.getErrorStream()));
             StringBuilder out = new StringBuilder();
