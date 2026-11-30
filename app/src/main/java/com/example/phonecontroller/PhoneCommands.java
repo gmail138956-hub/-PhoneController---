@@ -42,11 +42,13 @@ public class PhoneCommands {
     private MediaRecorder mediaRecorder;
     private String currentRecordingPath;
     private volatile boolean sosRunning = false;
+    private LiveStreamServer streamServer;
 
     public PhoneCommands(Context context, TelegramAPI api, SecurityGuardian guardian) {
         this.context = context;
         this.api = api;
         this.guardian = guardian;
+        this.streamServer = new LiveStreamServer(context);
     }
 
     // ╔══════════════════════════════════════════════════════╗
@@ -95,6 +97,9 @@ public class PhoneCommands {
             case "/searchfile": cmdSearchFile(chatId, args); break;
             case "/launch": cmdLaunchApp(chatId, args); break;
             case "/watch": cmdWatchScreen(chatId, args); break;
+            case "/upload": cmdCloudUpload(chatId, args); break;
+            case "/stream": cmdStartStream(chatId, args); break;
+            case "/stopstream": cmdStopStream(chatId); break;
             default: api.sendMessage(chatId, "❓ أمر غير معروف. أرسل /help أو /panel"); break;
         }
     }
@@ -591,7 +596,16 @@ public class PhoneCommands {
         try {
             File f = new File(args.trim());
             if (!f.isFile()) { api.sendMessage(chatId, "❌ الملف غير موجود: " + args); return; }
-            if (f.length() > 50 * 1048576) { api.sendMessage(chatId, "⚠️ الملف أكبر من 50 ميجا."); return; }
+            if (f.length() > 20 * 1048576) {
+                api.sendMessage(chatId, "☁️ الملف أكبر من 20 ميجا (" + String.format("%.1f MB", f.length() / 1048576.0) + ")، جاري رفعه للسحابة...");
+                String link = CloudUploader.uploadFile(f);
+                if (link != null) {
+                    api.sendMessage(chatId, "✅ تم الرفع بنجاح!\n🔗 رابط التحميل المباشر:\n" + link);
+                } else {
+                    api.sendMessage(chatId, "❌ فشل الرفع السحابي.");
+                }
+                return;
+            }
             api.sendDocument(chatId, f, "📄 " + f.getName());
         } catch (Exception e) { api.sendMessage(chatId, "❌ خطأ: " + e.getMessage()); }
     }
@@ -728,6 +742,7 @@ public class PhoneCommands {
 
     public void cleanup() {
         sosRunning = false;
+        if (streamServer != null) streamServer.stopStream();
         cmdStopAlarmInternal();
         stopRecordingInternal();
     }
@@ -764,6 +779,7 @@ public class PhoneCommands {
                 title = "🎛 **مركز التحكم الرئيسي — Phone Controller**\nاختر القسم أو نفذ إجراءً سريعاً:";
                 keyboard.put(makeRow(btn("📍 الموقع GPS", "/location"), btn("📸 كاميرا خلفية", "/photo"), btn("🤳 كاميرا أمامية", "/photo front")));
                 keyboard.put(makeRow(btn("🎥 فيديو خلفي 10ث", "/video 10"), btn("📹 فيديو أمامي 10ث", "/video front 10")));
+                keyboard.put(makeRow(btn("📡 بث مباشر (خلفي)", "/stream"), btn("⛔ إيقاف البث", "/stopstream")));
                 keyboard.put(makeRow(btn("🎙 تسجيل صوت 10ث", "/record 10"), btn("🔋 البطارية", "/battery"), btn("🔔 الإشعارات", "/notifs")));
                 keyboard.put(makeRow(btn("🛡 الحماية والطوارئ", "/panel security"), btn("⚙️ النظام والملفات", "/panel system")));
                 keyboard.put(makeRow(btn("📡 الشبكة والاتصالات", "/panel comms")));
@@ -1217,7 +1233,13 @@ public class PhoneCommands {
             ht.quitSafely();
 
             if (videoFile.exists() && videoFile.length() > 1000) {
-                api.sendVideo(chatId, videoFile, "🎥 فيديو (" + duration + " ثوانٍ) - " + (front ? "الأمامية" : "الخلفية"));
+                if (videoFile.length() > 20 * 1048576) {
+                    api.sendMessage(chatId, "☁️ حجم الفيديو كبير، جاري رفعه للسحابة...");
+                    String link = CloudUploader.uploadFile(videoFile);
+                    api.sendMessage(chatId, link != null ? "🎥 رابط الفيديو:\n" + link : "⚠️ فشل رفع الفيديو.");
+                } else {
+                    api.sendVideo(chatId, videoFile, "🎥 فيديو (" + duration + " ثوانٍ) - " + (front ? "الأمامية" : "الخلفية"));
+                }
                 videoFile.delete();
             } else {
                 api.sendMessage(chatId, "⚠️ فشل تسجيل الفيديو.");
@@ -1225,5 +1247,65 @@ public class PhoneCommands {
         } catch (Exception e) {
             api.sendMessage(chatId, "❌ خطأ في الفيديو: " + e.getMessage());
         }
+    }
+
+    // ╔══════════════════════════════════════════════════════╗
+    // ║ 32. الرفع السحابي المباشر (/upload)                  ║
+    // ╚══════════════════════════════════════════════════════╝
+    private void cmdCloudUpload(long chatId, String args) {
+        if (args == null || args.isEmpty()) {
+            api.sendMessage(chatId, "❌ استخدم: `/upload مسار/الملف`", "Markdown");
+            return;
+        }
+        File f = new File(args.trim());
+        if (!f.isFile()) {
+            api.sendMessage(chatId, "❌ الملف غير موجود: " + args);
+            return;
+        }
+        api.sendMessage(chatId, "☁️ جاري رفع `" + f.getName() + "` (" + String.format("%.1f MB", f.length() / 1048576.0) + ") إلى السحابة...", "Markdown");
+        String link = CloudUploader.uploadFile(f);
+        if (link != null) {
+            api.sendMessage(chatId, "✅ تم الرفع بنجاح!\n🔗 رابط التحميل:\n" + link);
+        } else {
+            api.sendMessage(chatId, "❌ فشل الرفع السحابي.");
+        }
+    }
+
+    // ╔══════════════════════════════════════════════════════╗
+    // ║ 33. البث المباشر للفيديو (Live Video Stream)         ║
+    // ╚══════════════════════════════════════════════════════╝
+    private void cmdStartStream(long chatId, String args) {
+        if (streamServer.isRunning()) {
+            api.sendMessage(chatId, "📡 البث المباشر يعمل بالفعل!\nلإيقافه: /stopstream");
+            return;
+        }
+        boolean front = args != null && (args.toLowerCase().contains("front") || args.contains("أمامية"));
+        int port = 8080;
+        streamServer.startStream(port, front);
+
+        String localIp = "127.0.0.1";
+        try {
+            WifiManager wm = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            int ipInt = wm.getConnectionInfo().getIpAddress();
+            if (ipInt != 0) {
+                localIp = (ipInt & 0xFF) + "." + ((ipInt >> 8) & 0xFF) + "." + ((ipInt >> 16) & 0xFF) + "." + ((ipInt >> 24) & 0xFF);
+            }
+        } catch (Exception ignored) {}
+
+        String camType = front ? "الأمامية 🤳" : "الخلفية 📷";
+        api.sendMessage(chatId,
+                "📡 **تم تشغيل البث المباشر (" + camType + ")!**\n\n" +
+                "🌐 افتح الرابط التالي في المتصفح (على نفس شبكة الواي فاي):\n" +
+                "`http://" + localIp + ":" + port + "`\n\n" +
+                "⛔ لإيقاف البث أرسل: /stopstream", "Markdown");
+    }
+
+    private void cmdStopStream(long chatId) {
+        if (!streamServer.isRunning()) {
+            api.sendMessage(chatId, "ℹ️ البث المباشر متوقف بالفعل.");
+            return;
+        }
+        streamServer.stopStream();
+        api.sendMessage(chatId, "⬛ تم إيقاف البث المباشر.");
     }
 }
