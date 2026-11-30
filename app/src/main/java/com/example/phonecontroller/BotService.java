@@ -25,13 +25,16 @@ public class BotService extends Service {
     private boolean isRunning = false;
     private TelegramAPI api;
     private PhoneCommands commands;
+    private SecurityGuardian guardian;
 
     @Override
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
         api = new TelegramAPI(BOT_TOKEN);
-        commands = new PhoneCommands(this, api);
+        guardian = new SecurityGuardian(this, api, YOUR_USER_ID);
+        commands = new PhoneCommands(this, api, guardian);
+        guardian.startMonitoring();
     }
 
     @Override
@@ -47,6 +50,7 @@ public class BotService extends Service {
 
         if (pollingThread == null || !pollingThread.isAlive()) {
             isRunning = true;
+            new Thread(() -> api.sendMessage(YOUR_USER_ID, "🟢 الهاتف متصل الآن! البوت يعمل في الخلفية.\nأرسل /panel لعرض لوحة التحكم.")).start();
             pollingThread = new Thread(this::pollUpdates);
             pollingThread.start();
         }
@@ -66,6 +70,34 @@ public class BotService extends Service {
                     JSONObject update = updates.getJSONObject(i);
                     offset = update.getLong("update_id") + 1;
 
+                    // 1. معالجة ضغطات الأزرار التفاعلية (Inline Keyboard Callbacks)
+                    if (update.has("callback_query")) {
+                        JSONObject cb = update.getJSONObject("callback_query");
+                        String cbId = cb.getString("id");
+                        long userId = cb.getJSONObject("from").getLong("id");
+                        long chatId = cb.getJSONObject("message").getJSONObject("chat").getLong("id");
+                        String data = cb.getString("data");
+
+                        if (userId != YOUR_USER_ID) {
+                            api.answerCallbackQuery(cbId, "⛔ غير مصرح لك");
+                            continue;
+                        }
+                        api.answerCallbackQuery(cbId, "⚡ جاري التنفيذ...");
+
+                        final String cmdData = data;
+                        final long cId = chatId;
+                        new Thread(() -> {
+                            if (cmdData.contains(" ")) {
+                                int idx = cmdData.indexOf(' ');
+                                commands.handleCommand(cId, cmdData.substring(0, idx), cmdData.substring(idx + 1));
+                            } else {
+                                commands.handleCommand(cId, cmdData, "");
+                            }
+                        }).start();
+                        continue;
+                    }
+
+                    // 2. معالجة الرسائل النصية العادية
                     if (!update.has("message")) continue;
                     JSONObject message = update.getJSONObject("message");
 
@@ -117,6 +149,7 @@ public class BotService extends Service {
     public void onDestroy() {
         super.onDestroy();
         isRunning = false;
+        if (guardian != null) guardian.stopMonitoring();
         if (commands != null) commands.cleanup();
         if (pollingThread != null) pollingThread.interrupt();
     }

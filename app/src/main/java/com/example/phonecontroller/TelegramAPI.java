@@ -52,11 +52,18 @@ public class TelegramAPI {
     }
 
     public void sendMessage(long chatId, String text, String parseMode) {
+        sendMessage(chatId, text, parseMode, null);
+    }
+
+    public void sendMessage(long chatId, String text, String parseMode, JSONObject replyMarkup) {
         try {
             String urlStr = apiUrl("sendMessage");
             String params = "chat_id=" + chatId + "&text=" + URLEncoder.encode(text, "UTF-8");
             if (parseMode != null) {
                 params += "&parse_mode=" + parseMode;
+            }
+            if (replyMarkup != null) {
+                params += "&reply_markup=" + URLEncoder.encode(replyMarkup.toString(), "UTF-8");
             }
 
             HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
@@ -73,12 +80,35 @@ public class TelegramAPI {
             // إذا فشل Markdown، نرسل بدون تنسيق
             if (code != 200 && parseMode != null) {
                 conn.disconnect();
-                sendMessage(chatId, text, null);
+                sendMessage(chatId, text, null, replyMarkup);
                 return;
             }
             conn.disconnect();
         } catch (Exception e) {
             Log.e(TAG, "sendMessage error: " + e.getMessage());
+        }
+    }
+
+    // ══════ الرد على ضغطات الأزرار التفاعلية ══════
+    public void answerCallbackQuery(String callbackQueryId, String text) {
+        try {
+            String urlStr = apiUrl("answerCallbackQuery");
+            String params = "callback_query_id=" + URLEncoder.encode(callbackQueryId, "UTF-8");
+            if (text != null) {
+                params += "&text=" + URLEncoder.encode(text, "UTF-8");
+            }
+            HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            OutputStream os = conn.getOutputStream();
+            os.write(params.getBytes("UTF-8"));
+            os.flush();
+            os.close();
+            conn.getResponseCode();
+            conn.disconnect();
+        } catch (Exception e) {
+            Log.e(TAG, "answerCallback error: " + e.getMessage());
         }
     }
 
@@ -111,6 +141,11 @@ public class TelegramAPI {
     // ══════ إرسال ملف صوتي ══════
     public void sendAudio(long chatId, File audio, String caption) {
         sendFile(chatId, audio, caption, "sendAudio", "audio");
+    }
+
+    // ══════ إرسال فيديو ══════
+    public void sendVideo(long chatId, File video, String caption) {
+        sendFile(chatId, video, caption, "sendVideo", "video");
     }
 
     // ══════ إرسال مستند / ملف ══════
